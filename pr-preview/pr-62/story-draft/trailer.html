@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070f17">
+  <title>Quiet Machines — The winter train · Trailer</title>
+  <meta name="description" content="312 passengers have a ticket home to a neighborhood the machines switched off. Watch the 90-second trailer for Quiet Machines.">
+  <script type="module" crossorigin src="/robots-rebuild/pr-preview/pr-62/assets/trailer-Bm4xNE8x.js"></script>
+  <link rel="modulepreload" crossorigin href="/robots-rebuild/pr-preview/pr-62/assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="modulepreload" crossorigin href="/robots-rebuild/pr-preview/pr-62/assets/speech-DnErdKFz.js">
+  <link rel="stylesheet" crossorigin href="/robots-rebuild/pr-preview/pr-62/assets/trailer-CreUX3nj.css">
+</head>
+<body>
+  <main id="player" aria-label="Quiet Machines trailer" data-state="poster">
+    <div id="screen" hidden>
+      <canvas aria-hidden="true"></canvas>
+      <div id="words" aria-live="off"></div>
+      <div id="title" hidden>
+        <div class="knock" aria-hidden="true"></div>
+        <div class="logo">Quiet Machines</div>
+        <div class="subtitle">The winter train</div>
+      </div>
+    </div>
+    <div id="poster">
+      <img fetchpriority="high" src="/robots-rebuild/pr-preview/pr-62/assets/night-train-C03ufa12.webp" alt="A passenger train rounding a snowy mountain pass at dusk.">
+      <div class="billing">
+        <div class="knock" aria-hidden="true"></div>
+        <h1 class="logo">Quiet<br>Machines</h1>
+        <div class="subtitle">The winter train</div>
+        <button id="watch" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3.3a1 1 0 0 1 1.5-.9L22 11.1a1 1 0 0 1 0 1.8L6.5 21.6a1 1 0 0 1-1.5-.9Z"/></svg>
+          <span>Watch trailer</span>
+          <time datetime="PT1M30S">1:30</time>
+        </button>
+        <p role="status" id="status"></p>
+        <noscript>Enable JavaScript to watch the trailer.</noscript>
+      </div>
+    </div>
+    <div class="strip top">
+      <a href="winter-train.html?mood=day" class="back">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12H3m8-8-8 8 8 8"/></svg>
+        Film treatment
+      </a>
+      <div class="tools">
+        <button type="button" id="captions" aria-label="Sound captions" aria-pressed="true" title="Sound captions (C)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4.5" width="21" height="15" rx="2"/>
+            <path d="M10 10a2.65 3.1 0 1 0 0 4m8-4a2.65 3.1 0 1 0 0 4"/></svg>
+        </button>
+        <button type="button" id="sound" aria-label="Mute" title="Mute (M)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3.5 5.8 8H2v8h3.8l5.2 4.5Z"/>
+            <path class="on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg>
+        </button>
+        <button type="button" id="expand" aria-label="Fullscreen" title="Fullscreen (F)" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="on" d="M3 9V3h6m12 6V3h-6M3 15v6h6m12-6v6h-6"/>
+            <path class="off" d="M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <p id="waiting" role="status" hidden>Preparing the soundtrack…</p>
+    <p id="caption" hidden></p>
+    <div id="transport" class="strip bottom" hidden>
+      <button type="button" id="toggle" aria-label="Play" title="Play (Space)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="on" fill="currentColor" d="M5 3.5 20 12 5 20.5Z"/>
+          <path class="off" stroke-width="4" d="M7.5 5v14m9-14v14"/>
+        </svg>
+      </button>
+      <span id="elapsed">0:00</span>
+      <input type="range" aria-label="Seek" aria-valuetext="0:00 of 1:30" min="0" max="90" step="0.01" value="0" id="seek">
+      <span>1:30</span>
+      <button type="button" id="restart" aria-label="Restart" title="Restart (Home)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 10a8.5 8.5 0 1 1 1.1 6M3 4v6h6"/></svg>
+      </button>
+    </div>
+  </main>
+</body>
+</html>
