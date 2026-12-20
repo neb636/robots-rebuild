@@ -226,6 +226,7 @@ const TALK: Record<string, Talk> = {
   maya: { wave: 'triangle', hz: 330, spread: 0.07, dur: 0.055, vol: 0.2, filter: 2800 },
   // perfectly even, robotic: no pitch drift and a metallic buzz
   tv: { wave: 'square', hz: 220, spread: 0, dur: 0.07, vol: 0.17, filter: 2400, buzz: 48 },
+  solace: { wave: 'triangle', hz: 370, spread: 0, dur: .11, vol: .09, filter: 1800, buzz: 73 },
 };
 
 /** where the hero is in the tunnel walk (0..1 each): near the drowned platform's water, the stopped
@@ -1240,3 +1241,199 @@ class AudioEngine {
 }
 
 export const audio = new AudioEngine();
+
+// A fixed-length film can bake its mix in the browser. One seekable buffer keeps even the
+// percussion locked to the picture through dropped frames, pause, scrubbing and replay.
+// Only the standalone trailer creates this graph.
+export class FilmAudio {
+  private readonly context: OfflineAudioContext;
+  private readonly room: ConvolverNode;
+  private readonly mix: GainNode;
+  private readonly hiss: AudioBuffer;
+  private readonly bows: PeriodicWave;
+  private readonly horn: PeriodicWave;
+  private readonly pans = new Map<number, StereoPannerNode>();
+  private readonly cues: (() => void)[][] = [];
+  private seed = 312;
+
+  private random() {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
+    return this.seed / 4294967296;
+  }
+
+  constructor(seconds: number, fade = 2.25) {
+    const rate = 32000;
+    const c = this.context = new OfflineAudioContext(2, seconds * rate, rate);
+    this.mix = c.createGain();
+    const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.knee.value = 9;
+    limiter.ratio.value = 4;
+    limiter.attack.value = .007;
+    limiter.release.value = .22;
+    this.mix.connect(limiter).connect(c.destination);
+    this.mix.gain.setValueAtTime(1, seconds - fade);
+    this.mix.gain.linearRampToValueAtTime(0, seconds - .06);
+
+    // Early reflections and a wide, dark tail, shared by all the instruments.
+    this.room = c.createConvolver();
+    const impulse = c.createBuffer(2, 3 * rate, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const samples = impulse.getChannelData(ch);
+      let last = 0;
+      for (let i = 810; i < samples.length; i++) {
+        last = .63 * last + .37 * (2 * this.random() - 1);
+        samples[i] = last * (1 - i / samples.length) ** 3.5;
+      }
+    }
+    this.room.buffer = impulse;
+    const wet = c.createGain();
+    wet.gain.value = .38;
+    this.room.connect(wet).connect(this.mix);
+    this.hiss = c.createBuffer(1, 4 * rate, rate);
+    const noise = this.hiss.getChannelData(0);
+    for (let i = 0; i < noise.length; i++) noise[i] = this.random() * 2 - 1;
+
+    const wave = (partials: number[]) => c.createPeriodicWave(
+      new Float32Array(partials.length + 1), Float32Array.from([0, ...partials]));
+    this.bows = wave([1, .58, .41, .19, .26, .13, .09, .11, .076, .033, .04, .02, .021]);
+    this.horn = wave([1, .72, .49, .28, .11, .05, .03]);
+  }
+
+  private channel(pan: number) {
+    let channel = this.pans.get(pan);
+    if (!channel) {
+      channel = this.context.createStereoPanner();
+      channel.pan.value = pan;
+      channel.connect(this.mix);
+      channel.connect(this.room);
+      this.pans.set(pan, channel);
+    }
+    return channel;
+  }
+
+  private envelope(t: number, dur: number, level: number, pan: number, attack: number, release?: number) {
+    const g = this.context.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level, t + attack);
+    if (release === undefined) {
+      g.gain.exponentialRampToValueAtTime(.00001, t + dur);
+    } else {
+      g.gain.linearRampToValueAtTime(level * .8, t + dur - release);
+      g.gain.linearRampToValueAtTime(0, t + dur);
+    }
+    g.connect(this.channel(pan));
+    return g;
+  }
+
+  tone(t: number, hz: number, dur: number, level: number, pan = 0, endHz = hz, attack = .003) {
+    this.at(t, () => {
+      const o = this.context.createOscillator();
+      o.frequency.setValueAtTime(hz, t);
+      o.frequency.exponentialRampToValueAtTime(endHz, t + dur);
+      o.connect(this.envelope(t, dur, level, pan, attack));
+      o.start(t);
+      o.stop(t + dur);
+    });
+  }
+
+  noise(t: number, hz: number, dur: number, level: number, attack = .005, pan = 0, endHz = hz, q = .7) {
+    const offset = 3 * this.random();
+    this.at(t, () => {
+      const c = this.context;
+      const n = c.createBufferSource();
+      n.buffer = this.hiss;
+      n.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(hz, t);
+      f.frequency.exponentialRampToValueAtTime(endHz, t + dur);
+      f.Q.value = q;
+      n.connect(f).connect(this.envelope(t, dur, level, pan, attack,
+        attack > .05 ? Math.min(dur - attack, dur * .43) : undefined));
+      n.start(t, offset);
+      n.stop(t + dur);
+    });
+  }
+
+  // Slightly stretched upper partials, two strings beating against one another and felt.
+  piano(t: number, note: string, level: number, pan = 0, length = 4.8) {
+    const f = noteFreq(note);
+    for (const [ratio, weight, ring] of [
+      [1, .65, 1], [1.002, .35, .94], [2.002, .39, .73], [3.006, .18, .56],
+      [4.013, .07, .34], [5.026, .045, .22], [7.05, .025, .14],
+    ]) this.tone(t, f * ratio, length * ring, level * weight, pan, f * ratio, .009);
+    this.noise(t, 1550, .095, level * .24, .002, pan);
+  }
+
+  // Each section has independent bow starts, tuning and vibrato. Short articulations use
+  // the same players with a faster envelope, so the pulse grows out of the held chords.
+  strings(t: number, note: string, length: number, level: number, pan: number, brass = false) {
+    this.at(t, () => this.section(t, note, length, level, pan, brass));
+  }
+
+  private section(t: number, note: string, length: number, level: number, pan: number, brass: boolean) {
+    const c = this.context, f = noteFreq(note);
+    const short = length < .5;
+    const voices = short ? 2 : 3;
+    const attack = short ? .032 : Math.min(.65, length * .32);
+    const release = short ? .14 : Math.min(length * .45, .85);
+    const g = this.envelope(t, length + release, level / Math.sqrt(voices), pan, attack, release);
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(f * 2, t);
+    filter.frequency.linearRampToValueAtTime(Math.min(4200, f * (brass ? 4 : 7)), t + attack);
+    filter.frequency.linearRampToValueAtTime(f * 2, t + length + release);
+    filter.connect(g);
+    for (let i = 0; i < voices; i++) {
+      const o = c.createOscillator();
+      o.setPeriodicWave(brass ? this.horn : this.bows);
+      o.frequency.value = f;
+      o.detune.value = (i - (voices - 1) / 2) * 8 + this.random() * 3 - 1.5;
+      const start = t + .7 * this.random() / f;
+      const end = t + length + release;
+      if (!short) {
+        const lfo = c.createOscillator(), depth = c.createGain();
+        lfo.frequency.value = 4.2 + 1.2 * this.random();
+        depth.gain.setValueAtTime(0, t);
+        depth.gain.linearRampToValueAtTime(brass ? 3 : 9, t + attack);
+        lfo.connect(depth).connect(o.detune);
+        lfo.start(start);
+        lfo.stop(end);
+      }
+      o.connect(filter);
+      o.start(start);
+      o.stop(end);
+    }
+  }
+
+  knock(t: number, reply = false, wood = false) {
+    const level = reply ? .71 : 1;
+    this.noise(t, wood ? 580 : 950, .09, level * .43);
+    this.tone(t, 165, .22, level * .32, 0, 75);
+    for (const [hz, vol, len] of [[318, .11, 1.35], [871, .085, 1.65], [1597, .07, 1], [2433, .04, .85]]) {
+      this.tone(t, hz * (reply ? .93 : 1), wood ? len * .2 : len, vol * level);
+    }
+    if (!wood) this.tone(t + .014, reply ? 808 : 875, 2.2, .054 * level);
+  }
+
+  // Schedule only the next few seconds of events. A graph containing every future
+  // oscillator spends most of its render time processing silent inputs.
+  private at(time: number, create: () => void) {
+    if (time < this.context.length / this.context.sampleRate) (this.cues[Math.floor(time / 2)] ??= []).push(create);
+  }
+
+  async render() {
+    const c = this.context;
+    const batches: Promise<void>[] = [];
+    this.cues.forEach((events, i) => {
+      const add = () => events.forEach(event => event());
+      if (!i || !c.suspend) add();
+      else batches.push(c.suspend(i * 2 - .1).then(async () => {
+        try { add(); } finally { await c.resume(); }
+      }));
+    });
+    const [mix] = await Promise.all([c.startRendering(), ...batches]);
+    return mix;
+  }
+}

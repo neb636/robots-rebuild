@@ -33,6 +33,13 @@ apartment keeps its fixed morning light; underground, Partly Sunny enables work 
 
 ### Animated film draft — The winter train
 
+[Watch the 90-second trailer](https://neb636.github.io/robots-rebuild/story-draft/trailer.html?mood=day).
+Select **Watch trailer** to start the picture and score together. Listen for Theo and Marcus’s
+two knocks and the reply. Tap the picture to pause, drag the timeline to seek, or use **CC** for
+sound captions. On a keyboard, **K** toggles playback, **M** mutes and **F** toggles fullscreen
+where available. For local playback, serve the project with Vite and open
+[the trailer on localhost](http://localhost:5173/story-draft/trailer.html?mood=day).
+
 [Read the Quiet Machines treatment](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day)
 or jump to the [characters](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#characters),
 [world and forest colonies](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#world),
