@@ -1,7 +1,7 @@
 import { cpSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
-// story-draft/ is plain HTML for reading (no scripts, no build step). The dev server serves it as it
+// story-draft/ is plain HTML for reading, plus a self-contained trailer page (no build step). The dev server serves it as it
 // is at /story-draft/; the build copies it beside the game so PR previews and the main site have it.
 const storyDraft = {
   name: 'copy-story-draft',
