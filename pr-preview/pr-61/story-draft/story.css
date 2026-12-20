@@ -1,5 +1,6 @@
 /* Quiet Machines — story draft. One stylesheet for every page in this folder.
-   No build step and no scripts: the pages open straight from disk or from the PR preview. */
+   No build step and no scripts: the pages open straight from disk or from the PR preview.
+   (trailer.html is the exception: it is self-contained, with its own styles and script.) */
 
 :root {
   color-scheme: light dark;

@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiet Machines — trailer</title>
+<style>
+  :root { --ink: #e7e2d6; --soft: #a3ad9f; --ember: #e8905a; --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--ink); overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  canvas { display: block; background: #000; }
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; background: rgba(0, 0, 0, 0.62); transition: opacity 0.5s; }
+  .overlay[hidden] { display: none; }
+  .overlay .eyebrow { font: 700 12px/1 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--ember); margin: 0 0 18px; }
+  .overlay h1 { font: 600 clamp(34px, 7vw, 76px)/1.05 var(--serif); letter-spacing: 0.14em; margin: 0 0 14px; text-transform: uppercase; }
+  .overlay p { font: italic clamp(16px, 2.2vw, 22px)/1.4 var(--serif); color: var(--soft); margin: 0 0 30px; }
+  .btn { font: 700 14px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: #14100c; background: var(--ember); border: 0; border-radius: 4px; padding: 16px 26px; cursor: pointer; }
+  .btn:hover, .btn:focus-visible { background: #f3a777; outline: none; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid rgba(231, 226, 214, 0.4); text-decoration: none; display: inline-block; }
+  .btn.ghost:hover { border-color: var(--ink); background: transparent; }
+  .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .small { font: 13px/1.5 var(--sans); color: var(--soft); margin-top: 18px; font-style: normal; }
+
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); font: 600 12px/1 var(--sans); color: var(--soft); transition: opacity 0.4s; }
+  #bar.idle { opacity: 0; pointer-events: none; }
+  #bar button { font: inherit; color: var(--ink); background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 4px; padding: 8px 10px; min-width: 62px; cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; }
+  #bar button:hover { background: rgba(255, 255, 255, 0.18); }
+  #seek { flex: 1; height: 18px; display: flex; align-items: center; cursor: pointer; }
+  #seek i { display: block; height: 4px; width: 100%; background: rgba(255, 255, 255, 0.2); border-radius: 2px; overflow: hidden; }
+  #seek b { display: block; height: 100%; width: 0; background: var(--ember); }
+  #clock { min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<div id="stage"><canvas id="c" aria-label="Quiet Machines trailer"></canvas></div>
+
+<div class="overlay" id="start">
+  <div>
+    <p class="eyebrow">Trailer · 1 min 30 · sound on</p>
+    <h1>Quiet Machines</h1>
+    <p>Nobody took the world from us. We set it down.</p>
+    <div class="row"><button class="btn" id="play">Play trailer</button></div>
+    <div class="small">Space pauses · M mutes · F goes full screen</div>
+  </div>
+</div>
+
+<div class="overlay" id="end" hidden>
+  <div>
+    <p class="eyebrow">Quiet Machines</p>
+    <p>Two knocks: you there? One back: yes.</p>
+    <div class="row">
+      <button class="btn" id="again">Watch again</button>
+      <a class="btn ghost" href="index.html">Read the story</a>
+    </div>
+  </div>
+</div>
+
+<div id="bar" class="idle">
+  <button id="pp">Pause</button>
+  <div id="seek" title="Seek"><i><b></b></i></div>
+  <span id="clock">0:00 / 1:30</span>
+  <button id="mute">Sound</button>
+  <button id="fs">Full</button>
+</div>
+
+<script>
+'use strict';
+/* Quiet Machines trailer: 90 seconds, drawn on one 2D canvas, scored with Web Audio.
+   Picture and sound are both pure functions of the timeline, so the clock can be paused or moved.
+   ?t=<seconds> opens on a still of that moment (Play then starts from there). */
+
+const DUR = 91;                       // the picture ends at 90; one more second for the last note's tail
+const W = 1600, H = 900;
+
+// ---------------------------------------------------------------- small maths
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const win = (t, a, b, f = 0.6) => Math.min(ss(a, a + f, t), 1 - ss(b - f, b, t));
+const hash = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const mixc = (a, b, x) => [lerp(a[0], b[0], x), lerp(a[1], b[1], x), lerp(a[2], b[2], x)];
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+// ---------------------------------------------------------------- canvas
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let scale = 1;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), s = Math.min(innerWidth / W, innerHeight / H);
+  cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px';
+  cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr); scale = cv.width / W;
+}
+addEventListener('resize', () => { resize(); if (!playing) draw(now()); });
+
+function sky(top, bot, y1 = H) { const gr = g.createLinearGradient(0, 0, 0, y1); gr.addColorStop(0, rgb(top)); gr.addColorStop(1, rgb(bot)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+function glow(x, y, r, c, a) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, rgb(c, a)); gr.addColorStop(1, rgb(c, 0)); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+function stars(seed, n, a, t, ymax = 500) { for (let i = 0; i < n; i++) { const x = hash(i, 1, seed) * W, y = hash(i, 2, seed) * ymax, tw = 0.55 + 0.45 * Math.sin(t * (0.6 + hash(i, 3, seed)) + i); g.fillStyle = `rgba(220,226,240,${a * tw * (0.3 + 0.7 * hash(i, 4, seed))})`; g.fillRect(x, y, 2, 2); } }
+
+// a walking silhouette; (x, y) are the feet. arm > 0 holds the hands out from the sides
+function person(x, y, h, ph, col = '#000', arm = 0) {
+  g.fillStyle = col; g.strokeStyle = col; g.lineCap = 'round';
+  const hr = h * 0.09;
+  g.beginPath(); g.arc(x, y - h + hr, hr, 0, 7); g.fill();
+  g.lineWidth = h * 0.17; g.beginPath(); g.moveTo(x, y - h + hr * 2.6); g.lineTo(x, y - h * 0.47); g.stroke();
+  const s = Math.sin(ph) * h * 0.13, a = Math.sin(ph) * h * 0.1;
+  g.lineWidth = h * 0.075; g.beginPath(); g.moveTo(x, y - h * 0.48); g.lineTo(x + s, y); g.moveTo(x, y - h * 0.48); g.lineTo(x - s, y); g.stroke();
+  g.lineWidth = h * 0.055; g.beginPath();
+  g.moveTo(x, y - h * 0.76); g.lineTo(x - a - arm * h * 0.2, y - h * 0.45);
+  g.moveTo(x, y - h * 0.76); g.lineTo(x + a + arm * h * 0.2, y - h * 0.45); g.stroke();
+}
+
+// ---------------------------------------------------------------- scene: Boston, lit then dark (5 to 22)
+const SKY = (() => {
+  const R = rng(7), make = (hmin, hvar, tall) => { const a = []; let x = -30; while (x < W + 30) { const w = 44 + R() * 86; let h = hmin + R() * hvar; if (R() < tall) h += 170; a.push({ x, w, h, s: R() * 99 }); x += w + (R() < 0.3 ? 8 : 0); } return a; };
+  return { back: make(190, 200, 0.2), front: make(110, 190, 0.1) };
+})();
+const BASE = 700;
+function skylineLayer(list, t, far) {
+  const body = far ? mixc([26, 32, 50], [11, 15, 25], ss(11.3, 13.2, t)) : [10, 12, 20];
+  for (const b of list) {
+    const top = BASE - b.h * (far ? 1.15 : 1), off = 11.3 + Math.floor(clamp(b.x / W) * 6) * 0.28, lit = t < off;
+    g.fillStyle = rgb(body); g.fillRect(b.x, top, b.w, BASE - top);
+    const cols = Math.floor((b.w - 10) / 12), rows = Math.floor((BASE - top - 14) / 17);
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const h = hash(i, j, b.s);
+      if (lit && h < 0.5) { g.fillStyle = far ? 'rgba(232,186,120,0.5)' : (h < 0.06 ? 'rgba(190,220,255,0.9)' : 'rgba(250,206,130,0.92)'); g.fillRect(b.x + 6 + i * 12, top + 9 + j * 17, 6, 9); }
+      else if (!lit && !far && h < 0.004 && t > 13.5) { g.fillStyle = `rgba(240,150,70,${0.45 + 0.25 * Math.sin(t * 7 + i)})`; g.fillRect(b.x + 6 + i * 12, top + 9 + j * 17, 6, 9); }
+    }
+  }
+}
+function sceneCity(t) {
+  const k = ss(11.3, 13.2, t);          // 0 lit, 1 dark
+  sky(mixc([24, 30, 60], [5, 8, 15], k), mixc([204, 116, 66], [20, 28, 42], k), BASE);
+  stars(3, 120, k * 0.8, t, 420);
+  g.save(); const z = 1 + 0.07 * ss(5, 22, t); g.translate(W / 2, BASE); g.scale(z, z); g.translate(-W / 2, -BASE);
+  skylineLayer(SKY.back, t, true);
+  // the searchlight, between the two rows of buildings
+  if (t > 14.6) {
+    const a = ss(14.6, 16, t), dx = 260 + (t - 14.6) * 96, dy = 150 + Math.sin(t * 0.9) * 18, tx = dx + Math.sin(t * 0.75) * 260;
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const gr = g.createLinearGradient(dx, dy, tx, BASE); gr.addColorStop(0, `rgba(230,238,255,${0.34 * a})`); gr.addColorStop(1, 'rgba(230,238,255,0.03)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(dx, dy); g.lineTo(tx - 120, BASE); g.lineTo(tx + 120, BASE); g.closePath(); g.fill(); g.restore();
+    g.fillStyle = '#05070c'; g.fillRect(dx - 13, dy - 4, 26, 6);
+    g.fillStyle = `rgba(255,70,60,${0.5 + 0.5 * Math.sin(t * 9)})`; g.fillRect(dx - 2, dy + 2, 4, 3);
+  }
+  skylineLayer(SKY.front, t, false);
+  g.restore();
+  // harbor water
+  const wg = g.createLinearGradient(0, BASE, 0, H); wg.addColorStop(0, rgb(mixc([120, 78, 56], [12, 18, 28], k))); wg.addColorStop(1, rgb(mixc([22, 22, 34], [3, 5, 9], k)));
+  g.fillStyle = wg; g.fillRect(0, BASE, W, H - BASE);
+  for (let i = 0; i < 46; i++) { const y = BASE + 6 + i * 4.4, x = hash(i, 5, 2) * W + Math.sin(t * 0.6 + i) * 30; g.fillStyle = `rgba(255,214,150,${(1 - k) * 0.16 * (1 - i / 46)})`; g.fillRect(x, y, 90 + hash(i, 6, 2) * 260, 1.6); }
+  // snow, once it is dark
+  const sn = ss(13, 15.5, t);
+  if (sn > 0) for (let i = 0; i < 240; i++) { const sp = 40 + hash(i, 1, 9) * 70, x = (hash(i, 2, 9) * W + t * 22 + Math.sin(t + i) * 12) % W, y = (hash(i, 3, 9) * H + t * sp) % H; g.fillStyle = `rgba(226,232,244,${sn * (0.25 + 0.5 * hash(i, 4, 9))})`; g.fillRect(x, y, 2.2, 2.2); }
+  // the pier, and two people at its rail
+  g.fillStyle = '#020305'; g.fillRect(0, 822, 760, 78);
+  for (let x = 20; x < 760; x += 74) g.fillRect(x, 782, 5, 44);
+  g.fillRect(0, 780, 760, 4);
+  person(150, 822, 96, 0.25, '#020305'); person(210, 822, 92, -0.2, '#020305');
+}
+
+// ---------------------------------------------------------------- scene: Long Wharf (22 to 30)
+function sceneWharf(t) {
+  sky([4, 6, 12], [16, 22, 36], 560);
+  stars(5, 70, 0.5, t, 380);
+  g.fillStyle = '#080b14'; for (const b of SKY.front) g.fillRect(b.x, 540 - b.h * 0.4, b.w, b.h * 0.4);
+  g.fillStyle = '#03050a'; g.fillRect(0, 540, W, H - 540);
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(120,150,190,${0.05 * hash(i, 1, 4)})`; g.fillRect((hash(i, 2, 4) * W + Math.sin(t * 0.5 + i) * 40) % W, 552 + i * 8.5, 120 + hash(i, 3, 4) * 240, 1.6); }
+  const fx = lerp(420, 1068, ss(22.3, 29.2, t)), deck = 650;
+  // light on the deck
+  const cones = [[1400, -60, 1085, 150], [520, -80, fx + (1 - ss(25, 27.5, t)) * (-330 + Math.sin(t * 1.3) * 120), 95], [1000, -90, fx + (1 - ss(25.5, 28, t)) * (300 + Math.sin(t * 1.1 + 2) * 150), 95]];
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const [ax, ay, bx, r] of cones) {
+    const gr = g.createLinearGradient(ax, ay, bx, deck); gr.addColorStop(0, 'rgba(226,236,255,0.30)'); gr.addColorStop(1, 'rgba(226,236,255,0.07)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx - r, deck); g.lineTo(bx + r, deck); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(226,236,255,0.20)'; g.beginPath(); g.ellipse(bx, deck + 4, r, 15, 0, 0, 7); g.fill();
+  }
+  g.restore();
+  // pier
+  g.fillStyle = '#010203'; g.fillRect(0, deck, 1290, 30);
+  for (let x = 30; x < 1290; x += 118) { g.fillRect(x, deck, 16, 260); g.fillRect(x + 4, deck - 74, 5, 74); }
+  g.fillRect(0, deck - 76, 1290, 5);
+  // the friends under the pier: a flashlight, held low
+  glow(250, 790, 90, [255, 196, 120], 0.16 + 0.05 * Math.sin(t * 11)); g.fillStyle = 'rgba(255,220,160,0.9)'; g.fillRect(247, 787, 6, 6);
+  // Marcus walks into the light with his hands open
+  person(fx, deck, 150, (t - 22) * 5.2 * (t < 29.2 ? 1 : 0), '#000', ss(24, 27, t));
+}
+
+// ---------------------------------------------------------------- scene: the road west (30 to 42)
+const SEASONS = [[[58, 72, 96], [172, 184, 196]], [[64, 108, 122], [204, 218, 172]], [[58, 108, 154], [246, 210, 132]], [[84, 58, 70], [238, 142, 72]]];
+function sceneRoad(t) {
+  const s = clamp((t - 30) / 12) * 2.999, i = Math.floor(s), f = ss(0.15, 0.85, s - i), A = SEASONS[i], B = SEASONS[Math.min(3, i + 1)];
+  const top = mixc(A[0], B[0], f), bot = mixc(A[1], B[1], f);
+  sky(top, bot, 720);
+  glow(1180, 430, 300, [255, 240, 200], 0.5); g.fillStyle = rgb([255, 246, 224], 0.9); g.beginPath(); g.arc(1180, 430, 46, 0, 7); g.fill();
+  const u = t - 30;
+  for (let L = 0; L < 4; L++) {
+    const d = (L + 1) / 4, base = 470 + L * 78, sp = 12 + L * 34, col = mixc(bot, [10, 12, 14], 0.3 + d * 0.68);
+    g.fillStyle = rgb(col); g.beginPath(); g.moveTo(0, H);
+    for (let x = 0; x <= W; x += 16) { const xx = x + u * sp; g.lineTo(x, base + Math.sin(xx * 0.004 + L * 2) * (58 - L * 14) + Math.sin(xx * 0.011 + L) * (18 - L * 4)); }
+    g.lineTo(W, H); g.closePath(); g.fill();
+    if (L === 1) {            // dead pylons and their sagging lines
+      g.strokeStyle = rgb(col); g.lineWidth = 3; const gap = 420, o = (u * sp) % gap;
+      for (let n = -1; n < 5; n++) { const x = n * gap - o + 200, y = base - 20; g.beginPath(); g.moveTo(x - 20, y + 60); g.lineTo(x, y - 150); g.lineTo(x + 20, y + 60); g.moveTo(x - 46, y - 118); g.lineTo(x + 46, y - 118); g.moveTo(x - 34, y - 84); g.lineTo(x + 34, y - 84); g.stroke(); g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 46, y - 118); g.quadraticCurveTo(x + gap / 2, y - 50, x + gap - 46, y - 118); g.stroke(); g.lineWidth = 3; }
+    }
+  }
+  // the walkers: Theo, Maya, Wren, and a cat
+  const gy = x => 704 + Math.sin((x + u * 114) * 0.004 + 6) * 16 + Math.sin((x + u * 114) * 0.011 + 3) * 6, c = '#07080a';
+  person(690, gy(690) + 6, 128, u * 5.4, c); person(778, gy(778) + 6, 118, u * 5.4 + 2, c); person(858, gy(858) + 6, 80, u * 6.6 + 4, c);
+  const cx = 912, cy = gy(912) + 4; g.fillStyle = c; g.beginPath(); g.ellipse(cx, cy - 11, 15, 7, 0, 0, 7); g.fill(); g.beginPath(); g.arc(cx + 15, cy - 16, 6, 0, 7); g.fill();
+  g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 14, cy - 12); g.quadraticCurveTo(cx - 28, cy - 22, cx - 24, cy - 34); g.moveTo(cx - 8, cy - 8); g.lineTo(cx - 8 + Math.sin(u * 9) * 4, cy); g.moveTo(cx + 8, cy - 8); g.lineTo(cx + 8 - Math.sin(u * 9) * 4, cy); g.stroke();
+}
+
+// ---------------------------------------------------------------- scene: the Understory (42 to 54)
+const TREE = (() => {       // the Phone Tree: a dead chestnut and what hangs from it
+  const R = rng(21), seg = [], hang = [];
+  (function grow(x, y, a, len, w, d) {
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; seg.push([x, y, x2, y2, w]);
+    if (d > 1 && R() < 0.62) hang.push([lerp(x, x2, 0.25 + R() * 0.75), lerp(y, y2, 0.25 + R() * 0.75), 30 + R() * 100, R() * 9]);
+    if (d < 5) { const n = d < 2 ? 3 : 2; for (let k = 0; k < n; k++) grow(x2, y2, a + (k - (n - 1) / 2) * (0.62 + R() * 0.25) + (R() - 0.5) * 0.3, len * (0.66 + R() * 0.14), w * 0.62, d + 1); }
+  })(800, 850, -Math.PI / 2, 190, 34, 0);
+  return { seg, hang };
+})();
+function sceneForest(t) {
+  const u = t - 42;
+  sky([8, 20, 15], [26, 52, 32]);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 6; i++) { const x = 140 + i * 270 + Math.sin(u * 0.2 + i) * 30, a = 0.05 + 0.025 * Math.sin(u * 0.5 + i * 2); const gr = g.createLinearGradient(x, 0, x - 260, H); gr.addColorStop(0, `rgba(210,236,170,${a * 2})`); gr.addColorStop(1, 'rgba(210,236,170,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x, -10); g.lineTo(x + 130, -10); g.lineTo(x - 180, H); g.lineTo(x - 380, H); g.closePath(); g.fill(); }
+  g.restore();
+  for (let L = 0; L < 3; L++) {
+    const d = L / 2, col = mixc([44, 74, 52], [5, 10, 8], 0.25 + d * 0.75), n = 16 - L * 4, pan = u * (5 + L * 9);
+    g.fillStyle = rgb(col);
+    for (let i = 0; i < n; i++) { const w = 18 + hash(i, L, 5) * 26 + L * 26, x = ((hash(i, L + 7, 5) * (W + 400) - pan) % (W + 400) + W + 400) % (W + 400) - 200; if (L === 2 && x > 520 && x < 1080) continue; g.fillRect(x, 0, w, H); }
+    g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 20) g.lineTo(x, 800 + L * 30 + Math.sin((x + pan) * 0.012 + L) * 14); g.lineTo(W, H); g.closePath(); g.fill();
+  }
+  const a1 = 1 - ss(47.4, 48.6, t), a2 = ss(47.4, 48.6, t);
+  if (a1 > 0) {
+    g.save(); g.globalAlpha = a1; g.lineCap = 'round'; g.strokeStyle = '#a9a898';
+    for (const [x, y, x2, y2, w] of TREE.seg) { g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); }
+    for (const [x, y, len, ph] of TREE.hang) {
+      const an = Math.sin(u * 1.1 + ph) * 0.16, px = x + Math.sin(an) * len, py = y + Math.cos(an) * len;
+      g.strokeStyle = 'rgba(190,190,176,0.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(px, py); g.stroke();
+      g.save(); g.translate(px, py); g.rotate(-an + Math.sin(u * 0.7 + ph) * 0.5); g.fillStyle = '#1b1f22'; g.fillRect(-6, 0, 12, 23);
+      const gl = Math.pow(Math.abs(Math.sin(u * 0.55 + ph * 1.7)), 24); g.fillStyle = `rgba(214,236,240,${0.12 + gl * 0.8})`; g.fillRect(-4.5, 2, 9, 18); g.restore();
+    }
+    g.restore();
+  }
+  if (a2 > 0) {
+    g.save(); g.globalAlpha = a2; g.translate(800, 740); g.scale(1.45, 1.45); g.translate(-800, -810);
+    g.strokeStyle = 'rgba(150,140,104,0.5)'; g.lineWidth = 12; g.lineCap = 'round'; g.beginPath(); g.moveTo(500, 900); g.bezierCurveTo(760, 820, 560, 760, 800, 730); g.bezierCurveTo(990, 706, 900, 660, 1010, 640); g.stroke();
+    for (const [x, y, r] of [[640, 742, 96], [1000, 716, 78], [820, 668, 56]]) {   // bark and moss shelters
+      g.fillStyle = '#2b251c'; g.beginPath(); g.ellipse(x, y, r, r * 0.74, 0, Math.PI, 0); g.fill();
+      g.fillStyle = '#3c5a34'; g.beginPath(); g.ellipse(x, y - r * 0.2, r * 0.94, r * 0.56, 0, Math.PI * 1.08, Math.PI * 1.92); g.fill();
+      g.fillStyle = '#0a0806'; g.beginPath(); g.ellipse(x, y, r * 0.22, r * 0.36, 0, Math.PI, 0); g.fill();
+    }
+    glow(826, 768, 70, [255, 170, 80], 0.5 + 0.12 * Math.sin(t * 13)); g.fillStyle = '#ffd08a'; g.beginPath(); g.arc(826, 770, 5 + Math.sin(t * 17) * 1.2, 0, 7); g.fill();
+    const c = '#050806'; person(770, 784, 62, 0.4 + Math.sin(u * 2) * 0.2, c); person(880, 784, 58, -0.3, c); person(900, 788, 40, 0.2 + Math.sin(u * 3) * 0.4, c);
+    person(560, 800, 70, 0.3, c); person(596, 800, 66, -0.4 + Math.sin(u * 2.4) * 0.3, c); person(1090, 756, 54, 0.2, c); person(1118, 756, 56, -0.2, c);
+    g.restore();
+  }
+  for (let i = 0; i < 70; i++) { const x = (hash(i, 1, 12) * W + u * (6 + hash(i, 2, 12) * 10)) % W, y = (hash(i, 3, 12) * H - u * (4 + hash(i, 4, 12) * 9) + H * 4) % H; g.fillStyle = `rgba(226,240,190,${0.18 + 0.3 * Math.abs(Math.sin(u * 0.9 + i))})`; g.fillRect(x, y, 2.4, 2.4); }
+}
+
+// ---------------------------------------------------------------- scene: straight lines (54 to 60)
+function sceneLines(t) {
+  const u = t - 54, hy = 420, vx = 800;
+  sky([198, 204, 208], [234, 230, 222], hy);
+  const gg = g.createLinearGradient(0, hy, 0, H); gg.addColorStop(0, '#b9b28c'); gg.addColorStop(1, '#7c7654'); g.fillStyle = gg; g.fillRect(0, hy, W, H - hy);
+  g.strokeStyle = 'rgba(60,58,36,0.34)'; g.lineWidth = 1.5;
+  for (let x = -5200; x <= 6800; x += 150) { g.beginPath(); g.moveTo(vx, hy); g.lineTo(x, H); g.stroke(); }
+  for (let i = 0; i < 16; i++) { const p = Math.pow(((i + u * 0.5) % 16) / 16, 2.4); g.strokeStyle = `rgba(60,58,36,${0.3 * p + 0.04})`; g.beginPath(); g.moveTo(0, hy + p * (H - hy)); g.lineTo(W, hy + p * (H - hy)); g.stroke(); }
+  // the interstate and its convoy, spaced to the second
+  g.fillStyle = '#2d2e30'; g.beginPath(); g.moveTo(vx - 2, hy); g.lineTo(vx + 2, hy); g.lineTo(1720, H); g.lineTo(1150, H); g.closePath(); g.fill();
+  const tr = []; for (let i = 0; i < 7; i++) tr.push(((u * 0.3 + i / 7) % 1 + 1) % 1); tr.sort((a, b) => a - b);
+  for (const z of tr) { const p = Math.pow(z, 2.6), x = lerp(vx, 1435, p), y = lerp(hy, H, p), s = 4 + p * 190; g.fillStyle = '#e9eaec'; g.fillRect(x - s * 0.5, y - s * 0.62, s, s * 0.62); g.fillStyle = '#c3c6ca'; g.fillRect(x - s * 0.5, y - s * 0.62, s, s * 0.1); g.fillStyle = 'rgba(120,190,255,0.95)'; g.fillRect(x - s * 0.06, y - s * 0.5, s * 0.12, s * 0.05); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x - s * 0.5, y, s, s * 0.05); }
+  person(936, 660, 64, 0, '#14140f');     // one person at the side of the road
+  g.fillStyle = 'rgba(20,20,15,0.25)'; g.beginPath(); g.ellipse(950, 662, 26, 4, 0, 0, 7); g.fill();
+}
+
+// ---------------------------------------------------------------- scene: the dam (64 to 76)
+const dip = (t, at) => t < at ? 0 : t < at + 0.3 ? 1 : 1 - ss(at + 0.3, at + 0.75, t);
+function sceneDam(t) {
+  const u = t - 64, L = 1 - 0.94 * Math.max(dip(t, 72), dip(t, 73));
+  sky([5, 7, 16], [22, 28, 48], 440);
+  stars(8, 150, 0.8, t, 330);
+  g.save(); const z = 1 + 0.05 * ss(64, 76, t); g.translate(W / 2, 520); g.scale(z, z); g.translate(-W / 2, -520);
+  g.fillStyle = '#0b0f1a'; g.beginPath(); g.moveTo(0, 420); for (let x = 0; x <= W; x += 20) g.lineTo(x, 372 + Math.sin(x * 0.004) * 30 + Math.sin(x * 0.013) * 9); g.lineTo(W, 520); g.lineTo(0, 520); g.closePath(); g.fill();
+  for (let i = 0; i < 520; i++) { const x = hash(i, 1, 31) * W, y = 352 + Math.sin(x * 0.004) * 30 + hash(i, 2, 31) * 46; g.fillStyle = `rgba(255,${190 + hash(i, 3, 31) * 50 | 0},130,${L * (0.35 + 0.6 * hash(i, 4, 31))})`; g.fillRect(x, y, 2.4, 2.4); }
+  g.save(); g.globalCompositeOperation = 'lighter'; const hz = g.createLinearGradient(0, 300, 0, 430); hz.addColorStop(0, 'rgba(255,170,90,0)'); hz.addColorStop(1, `rgba(255,170,90,${0.13 * L})`); g.fillStyle = hz; g.fillRect(0, 300, W, 130); g.restore();
+  // the dam
+  const dg = g.createLinearGradient(0, 430, 0, H); dg.addColorStop(0, '#4c5058'); dg.addColorStop(1, '#1b1d22');
+  g.fillStyle = dg; g.beginPath(); g.moveTo(150, 430); g.lineTo(1450, 430); g.lineTo(1380, H); g.lineTo(220, H); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 3; for (let x = 220; x < 1420; x += 66) { g.beginPath(); g.moveTo(x, 432); g.lineTo(lerp(x, 800, 0.05), H); g.stroke(); }
+  for (let b = 0; b < 5; b++) { const x = 860 + b * 96; g.fillStyle = '#0b0c10'; g.fillRect(x, 470, 70, 430); for (let i = 0; i < 16; i++) { const yy = (hash(i, b, 3) * 430 + u * (150 + hash(i, b + 9, 3) * 130)) % 430; g.fillStyle = `rgba(214,226,240,${0.1 + 0.34 * hash(i, b + 4, 3)})`; g.fillRect(x + 4 + hash(i, b + 2, 3) * 60, 470 + yy, 2.6, 34); } }
+  g.fillStyle = '#23262c'; g.fillRect(140, 418, 1320, 14);
+  for (let x = 170; x < 1450; x += 92) { g.fillStyle = '#23262c'; g.fillRect(x, 392, 3, 26); glow(x + 1, 392, 26, [255, 206, 140], 0.6 * L); }
+  for (let i = 0; i < 190; i++) { const x = 190 + i * 6.6 + hash(i, 1, 6) * 3, h = 9 + hash(i, 2, 6) * 5; g.fillStyle = '#04050a'; g.fillRect(x, 418 - h, 3, h); g.fillRect(x - 0.3, 418 - h - 3, 3.6, 3.6); }   // the people on the crest
+  g.fillStyle = '#14161b'; g.fillRect(270, 672, 500, 228); g.fillStyle = '#0c0d11'; g.fillRect(262, 660, 516, 14);
+  for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(255,204,130,${0.1 + 0.85 * L})`; g.fillRect(296 + i * 52, 700, 26, 84); }
+  glow(520, 760, 330, [255, 190, 110], 0.16 * L);
+  g.restore();
+  // two hums beating against each other until they are one note
+  const wa = win(t, 64.4, 71.7, 0.5);
+  if (wa > 0) {
+    const d = lerp(0.22, 0, ss(64, 70.9, t)), amp = 30 + 12 * ss(64, 71, t);
+    g.save(); g.globalCompositeOperation = 'lighter'; g.lineWidth = 2.6;
+    for (const [k, col] of [[1, 'rgba(157,179,191,'], [1 + d, 'rgba(232,144,90,']]) { g.strokeStyle = col + 0.75 * wa + ')'; g.beginPath(); for (let x = 300; x <= 1300; x += 5) { const e = Math.sin((x - 300) / 1000 * Math.PI), y = 190 + Math.sin(x * 0.034 * k - u * 9 * k) * amp * e; x === 300 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+    g.restore();
+  }
+}
+
+// ---------------------------------------------------------------- scene: one back (76 to 88)
+const FIRES = (() => { const R = rng(44), a = [{ L: 5, x: 430, at: 76.5, s: 1 }]; for (let i = 0; i < 460; i++) { const L = Math.floor(Math.pow(R(), 1.7) * 6), x = R() * W, d = Math.hypot((x - 430) / W, (5 - L) / 5 * 0.9); a.push({ L, x, at: 77.7 + d * 5.4 + R() * 1.1, s: 0.7 + R() * 0.6, o: R() }); } return a; })();
+const ridgeY = (L, x) => 330 + L * 84 + Math.sin(x * (0.005 - L * 0.0004) + L * 1.9) * (20 + L * 7) + Math.sin(x * 0.014 + L * 3) * (6 + L * 2);
+function sceneFires(t) {
+  sky([3, 4, 10], [12, 16, 30], 520);
+  stars(13, 220, 0.9, t, 420);
+  g.save(); const z = lerp(1.14, 1, ss(76, 86, t)); g.translate(W / 2, 760); g.scale(z, z); g.translate(-W / 2, -760);
+  for (let L = 0; L < 6; L++) {
+    g.fillStyle = rgb(mixc([20, 28, 44], [2, 4, 5], L / 5)); g.beginPath(); g.moveTo(-200, H + 200);
+    for (let x = -200; x <= W + 200; x += 20) g.lineTo(x, ridgeY(L, x)); g.lineTo(W + 200, H + 200); g.closePath(); g.fill();
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const f of FIRES) if (f.L === L && t > f.at) {
+      const a = ss(f.at, f.at + 0.8, t), sc = (0.32 + L * 0.19) * f.s, y = ridgeY(L, f.x) - 2 + (f.o || 0) * 10 * sc, fl = 0.75 + 0.25 * Math.sin(t * (9 + f.s * 5) + f.x);
+      glow(f.x, y, 30 * sc, [255, 138, 52], 0.42 * a * fl); g.fillStyle = `rgba(255,222,160,${a})`; g.beginPath(); g.arc(f.x, y, 1.9 * sc, 0, 7); g.fill();
+    }
+    g.restore();
+  }
+  if (t > 76.3) person(470, ridgeY(5, 470) + 2, 62, 0.2, '#000');   // Wren, beside the first fire
+  g.restore();
+}
+
+// ---------------------------------------------------------------- words
+const TXT = [
+  [6.6, 10.6, 'The machines never turned on us.'], [12.0, 14.9, 'They needed the power.'],
+  [15.6, 19.4, 'Two years after Boston went dark,'], [19.7, 22.0, 'two friends are still hiding in it.'],
+  [22.8, 25.8, 'Then one of them is taken west.'],
+  [30.6, 34.0, 'So the other one walks after him.'], [34.5, 37.9, 'Three thousand miles.'], [38.4, 41.7, 'With an engineer, a kid, and a cat.'],
+  [42.6, 46.0, 'Through the forests where people hide'], [46.5, 50.0, 'with no hum, no shine, no straight lines.'], [50.5, 53.7, 'Every colony believes it is the last.'],
+  [54.6, 57.4, 'The machines don’t hate us.'], [57.8, 59.9, 'They don’t see us.'],
+  [64.9, 68.2, 'On the longest night of the year,'], [68.7, 71.6, 'at a dam nobody remembers how to run,'],
+  [78.0, 81.0, 'and from every forest on Earth,'], [81.5, 84.3, 'one back.'],
+];
+function spaced(str, x, y, sp) { let w = 0; for (const ch of str) w += g.measureText(ch).width + sp; let cx = x - (w - sp) / 2; g.textAlign = 'left'; for (const ch of str) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + sp; } g.textAlign = 'center'; }
+function line(str, x, y, a, font, col = '231,226,214') { if (a <= 0.01) return; g.font = font; g.shadowColor = 'rgba(0,0,0,0.85)'; g.shadowBlur = 18; g.fillStyle = `rgba(${col},${a})`; g.fillText(str, x, y); g.shadowBlur = 0; }
+const SERIF = "'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif", MONO = "ui-monospace,'SF Mono',Menlo,Consolas,monospace", SANS = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+function dots(t, x, y, at, col, r = 9) { for (let i = 0; i < at.length; i++) { const a = t < at[i] ? 0.14 : 0.35 + 0.65 * (1 - ss(at[i], at[i] + 1.3, t)), c = col[i] || col[0]; if (t >= at[i]) glow(x + i * 44, y, 60, c, 0.5 * (1 - ss(at[i], at[i] + 1.3, t))); g.fillStyle = rgb(c, a); g.beginPath(); g.arc(x + i * 44, y, r, 0, 7); g.fill(); } }
+
+function words(t) {
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (t < 5.8) {            // the notice, in the tin voice
+    const a = win(t, 0.3, 5.6, 0.4), msg = 'SERVICE TO THIS AREA ENDS AT NOON.', n = Math.floor(clamp((t - 1.9) / 2.2) * msg.length);
+    dots(t, W / 2 - 22, 400, [1.0, 1.45], [[157, 179, 191]]);
+    g.font = `500 34px ${MONO}`; g.fillStyle = `rgba(157,179,191,${a})`; g.textAlign = 'left'; const w = g.measureText(msg).width; g.fillText(msg.slice(0, n), W / 2 - w / 2, 470); g.textAlign = 'center';
+  }
+  for (const [a, b, s] of TXT) line(s, W / 2, 786 - 8 * ss(a, b, t), win(t, a, b, 0.55), `500 44px ${SERIF}`);
+  // the knock, under the pier
+  line('you there?', 150, 700, win(t, 20.3, 21.5, 0.2), `italic 26px ${SERIF}`); line('yes.', 262, 700, win(t, 21.6, 22.0, 0.15), `italic 26px ${SERIF}`);
+  line('“Later.”', W / 2, 786, win(t, 26.6, 29.8, 0.5), `italic 500 48px ${SERIF}`);
+  line('two knocks.', W / 2, 786, win(t, 72.0, 74.6, 0.3), `italic 500 46px ${SERIF}`);
+  const ta = win(t, 85.0, 88.3, 0.7);
+  if (ta > 0.01) {
+    g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 30; g.fillStyle = `rgba(231,226,214,${ta})`; g.font = `600 100px ${SERIF}`; spaced('QUIET MACHINES', W / 2, 400 - 10 * ss(85, 88.3, t), 15); g.shadowBlur = 0;
+    line('Nobody took the world from us. We set it down.', W / 2, 500, ta * ss(85.8, 86.6, t), `italic 34px ${SERIF}`);
+    g.font = `700 15px ${SANS}`; g.fillStyle = `rgba(232,144,90,${ta * ss(86.2, 87, t)})`; spaced('AN ANIMATED FILM FOR THE BROWSER', W / 2, 566, 5);
+  }
+  if (t > 88.2) dots(t, W / 2 - 44, 450, [88.4, 88.85, 89.6], [[157, 179, 191], [157, 179, 191], [232, 144, 90]], 10);
+}
+
+// ---------------------------------------------------------------- the cut
+const CUTS = [[sceneCity, 8.5], [sceneWharf, 27.6], [sceneRoad, 35.5], [sceneForest, 44.5], [sceneCity, 16.6], [sceneForest, 51.4], [sceneRoad, 41], [sceneWharf, 29.3]];
+function draw(t) {
+  g.setTransform(scale, 0, 0, scale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  let black = 0, white = 0;
+  if (t < 5.4) { /* black, with the notice */ }
+  else if (t < 22) { sceneCity(t); black = 1 - ss(5.4, 7, t); }
+  else if (t < 30) sceneWharf(t);
+  else if (t < 42) sceneRoad(t);
+  else if (t < 54) sceneForest(t);
+  else if (t < 60) sceneLines(t);
+  else if (t < 64) { const i = Math.floor((t - 60) / 0.5), u = t - 60 - i * 0.5; CUTS[i][0](CUTS[i][1] + u); white = 0.5 * (1 - ss(0, 0.16, u)); }
+  else if (t < 76) { sceneDam(t); white = 0.8 * (1 - ss(64, 64.5, t)); }
+  else if (t < 88.3) { sceneFires(t); black = Math.max(ss(87.4, 88.3, t), 0.42 * ss(84.6, 85.6, t) * (1 - ss(87.4, 88.3, t))); }
+  for (const b of [22, 30, 42, 54]) black = Math.max(black, 1 - Math.abs(t - b) / 0.45);
+  if (t > 75.2 && t < 76) black = Math.max(black, ss(75.2, 75.9, t));
+  if (t >= 76 && t < 76.5) black = Math.max(black, 1 - ss(76, 76.5, t));
+  if (black > 0) { g.fillStyle = `rgba(0,0,0,${clamp(black)})`; g.fillRect(0, 0, W, H); }
+  if (white > 0) { g.fillStyle = `rgba(236,240,255,${white})`; g.fillRect(0, 0, W, H); }
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 1.05); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.62)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, 58); g.fillRect(0, H - 58, W, 58);
+  words(t);
+}
+
+// ================================================================ the score
+/* D minor, one beat a second. A grid hum that stops; the two-note tell; knocks; a pad, a plucked
+   figure and a string line that build across the road; two hums beating into one note at the dam;
+   then D major when the forests answer, and the tell with a third note after it. */
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+const CH = {
+  Dm: { b: 38, p: [50, 53, 57, 62], a: [62, 69, 74, 77] }, Bb: { b: 34, p: [50, 53, 58, 62], a: [58, 65, 70, 74] },
+  F: { b: 41, p: [48, 53, 57, 60], a: [65, 69, 72, 77] }, C: { b: 36, p: [48, 52, 55, 60], a: [60, 67, 72, 76] },
+  A: { b: 33, p: [49, 52, 57, 61], a: [57, 64, 69, 73] }, D: { b: 38, p: [50, 54, 57, 62, 66], a: [62, 69, 74, 78] },
+  G: { b: 43, p: [50, 55, 59, 62], a: [62, 67, 71, 74] },
+};
+const BARS = [[22, 4, 'Dm'], [26, 4, 'Bb'], [30, 4, 'F'], [34, 4, 'C'], [38, 4, 'Dm'], [42, 4, 'Bb'], [46, 4, 'F'], [50, 4, 'C'], [54, 4, 'Dm'], [58, 4, 'Bb'], [62, 2, 'A'], [77, 4, 'D'], [81, 3.5, 'G'], [84.5, 3.6, 'D']];
+const TUNE = [[38, 4, 69], [42, 2, 70], [44, 2, 74], [46, 4, 72], [50, 4, 76], [54, 4, 77], [58, 2, 77], [60, 2, 79], [62, 2, 81], [77, 4, 78], [81, 3.5, 79], [84.5, 3.6, 81]];
+const level = t => t < 30 ? 0 : t < 42 ? 1 : t < 54 ? 2 : t < 64 ? 3 : 4;
+
+function buildScore(ac, dest, off) {
+  const base = ac.currentTime + 0.08 - off, T = t => base + t, live = [];
+  const bus = ac.createGain(); bus.connect(dest);
+  const ir = ac.createBuffer(2, ac.sampleRate * 3, ac.sampleRate), R = rng(5);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (R() * 2 - 1) * Math.pow(1 - i / d.length, 2.8); }
+  const rev = ac.createConvolver(); rev.buffer = ir; const wet = ac.createGain(); wet.gain.value = 0.5; rev.connect(wet); wet.connect(bus);
+  const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = R() * 2 - 1;
+  const out = (node, w) => { node.connect(bus); if (w > 0) { const s = ac.createGain(); s.gain.value = w; node.connect(s); s.connect(rev); } };
+  // straight-line envelope that is right even when the clock starts part-way through it
+  function env(p, pts) {
+    if (off <= pts[0][0]) { p.setValueAtTime(pts[0][1], T(pts[0][0])); for (let i = 1; i < pts.length; i++) p.linearRampToValueAtTime(pts[i][1], T(pts[i][0])); return; }
+    let i = 1; while (i < pts.length && pts[i][0] <= off) i++;
+    if (i >= pts.length) { p.setValueAtTime(pts[pts.length - 1][1], T(off)); return; }
+    const [ta, va] = pts[i - 1], [tb, vb] = pts[i]; p.setValueAtTime(va + (vb - va) * (off - ta) / (tb - ta), T(off));
+    for (; i < pts.length; i++) p.linearRampToValueAtTime(pts[i][1], T(pts[i][0]));
+  }
+  const run = (src, t, end) => { src.start(T(Math.max(t, off))); src.stop(T(end) + 0.05); live.push(src); };
+  function tone(t, dur, f, o = {}) {
+    const { type = 'sine', g: gn = 0.1, a = 0.02, r = 0.3, w = 0.2, lp = 0, det = 0 } = o, end = t + dur + r; if (end <= off) return null;
+    const osc = ac.createOscillator(); osc.type = type; osc.frequency.value = f; osc.detune.value = det;
+    const v = ac.createGain(); env(v.gain, [[t, 0], [t + a, gn], [t + dur, gn], [end, 0]]);
+    let n = osc; if (lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; fl.Q.value = 0.4; osc.connect(fl); n = fl; }
+    n.connect(v); out(v, w); run(osc, t, end); return osc;
+  }
+  function pluck(t, f, gn, dur = 1.5, w = 0.35) {
+    if (t < off) return;
+    const v = ac.createGain(); v.gain.setValueAtTime(0.0001, T(t)); v.gain.linearRampToValueAtTime(gn, T(t) + 0.008); v.gain.exponentialRampToValueAtTime(0.0001, T(t + dur));
+    for (const [type, m, k] of [['triangle', 1, 1], ['sine', 2, 0.28], ['sine', 3, 0.08]]) { const o = ac.createOscillator(); o.type = type; o.frequency.value = f * m; const kk = ac.createGain(); kk.gain.value = k; o.connect(kk); kk.connect(v); run(o, t, t + dur); }
+    out(v, w);
+  }
+  function noise(t, end, type, f, q, pts, w = 0.2, fpts) {
+    if (end <= off) return; const s = ac.createBufferSource(); s.buffer = nb; s.loop = true;
+    const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; if (fpts) env(fl.frequency, fpts);
+    const v = ac.createGain(); env(v.gain, pts); s.connect(fl); fl.connect(v); out(v, w); run(s, t, end);
+  }
+  function knock(t, gn, pitch = 1, w = 0.5) {
+    if (t < off) return;
+    noise(t, t + 0.14, 'bandpass', 1050 * pitch, 3, [[t, gn * 1.5], [t + 0.03, gn * 0.5], [t + 0.13, 0]], w);
+    const o = ac.createOscillator(); o.frequency.setValueAtTime(230 * pitch, T(t)); o.frequency.exponentialRampToValueAtTime(105 * pitch, T(t + 0.12));
+    const v = ac.createGain(); v.gain.setValueAtTime(gn, T(t)); v.gain.exponentialRampToValueAtTime(0.0001, T(t + 0.24)); o.connect(v); out(v, w); run(o, t, t + 0.26);
+  }
+  function kick(t, gn, w = 0.12) {
+    if (t < off) return; const o = ac.createOscillator(); o.frequency.setValueAtTime(125, T(t)); o.frequency.exponentialRampToValueAtTime(38, T(t + 0.22));
+    const v = ac.createGain(); v.gain.setValueAtTime(gn, T(t)); v.gain.exponentialRampToValueAtTime(0.0001, T(t + 0.5)); o.connect(v); out(v, w); run(o, t, t + 0.52);
+  }
+  const boom = (t, gn) => { if (t < off) return; kick(t, gn, 0.4); noise(t, t + 2.6, 'lowpass', 170, 0.5, [[t, gn * 0.9], [t + 0.5, gn * 0.35], [t + 2.6, 0]], 0.5); };
+  const bell = (t, m, gn, dur = 1.8) => pluck(t, hz(m), gn, dur, 0.6);
+
+  // 0 to 11.5: the city's note, and the notice
+  tone(0.4, 11.1, hz(34), { type: 'sawtooth', lp: 240, g: 0.16, a: 3, r: 0.04, w: 0.05 });
+  tone(0.4, 11.1, hz(46), { g: 0.07, a: 3, r: 0.04, w: 0.05 }); tone(0.4, 11.1, hz(53), { g: 0.022, a: 4, r: 0.04, w: 0.1 });
+  tone(6, 5.5, hz(65), { type: 'sawtooth', lp: 900, g: 0.014, a: 3, r: 0.04, w: 0.5 }); tone(6, 5.5, hz(70), { type: 'sawtooth', lp: 900, g: 0.012, a: 3.5, r: 0.04, w: 0.5 });
+  bell(1.0, 69, 0.2); bell(1.45, 74, 0.2);
+  boom(11.5, 0.55);
+  noise(11.6, 30, 'bandpass', 420, 0.6, [[11.6, 0], [13.5, 0.03], [22, 0.035], [30, 0]], 0.3);     // wind in a dark city
+  tone(14.5, 7, hz(26), { g: 0.1, a: 3, r: 0.6, w: 0 });
+  knock(20.3, 0.5); knock(20.72, 0.5); knock(21.6, 0.42, 0.8);
+  boom(22, 0.4);
+
+  for (const [t, dur, name] of BARS) {
+    const c = CH[name], L = level(t), cut = t === 62, r = cut ? 0.05 : 1.9;
+    for (const m of c.p) for (const det of [-7, 7]) tone(t, dur, hz(m), { type: 'sawtooth', lp: [520, 800, 1150, 1800, 2500][L], g: [0.02, 0.024, 0.028, 0.034, 0.038][L], a: L === 4 ? 0.9 : 1.6, r, w: 0.45, det });
+    tone(t, dur, hz(c.b), { g: [0.12, 0.16, 0.19, 0.22, 0.2][L], a: 0.25, r: cut ? 0.05 : 0.7, w: 0.05 });
+    tone(t, dur, hz(c.b + 12), { type: 'triangle', g: [0.02, 0.03, 0.04, 0.05, 0.05][L], a: 0.25, r: cut ? 0.05 : 0.7, w: 0.1 });
+    const step = L === 0 ? 1 : 0.5, pat = L === 0 ? [0, 1, 2, 1] : [0, 1, 2, 3, 2, 1, 2, 1], n = Math.round(dur / step);
+    for (let i = 0; i < n; i++) { const m = c.a[pat[i % pat.length]], gn = [0.1, 0.085, 0.09, 0.1, 0.1][L] * (i % 2 ? 0.8 : 1); pluck(t + i * step, hz(m), gn); if (L >= 3) pluck(t + i * step, hz(m + 12), gn * 0.35, 1.1); }
+  }
+  for (const [t, dur, m] of TUNE) {
+    const L = level(t), cut = t === 62, o = { type: 'sawtooth', lp: 1500 + L * 420, g: 0.022 + L * 0.004, a: 0.55, r: cut ? 0.05 : 0.9, w: 0.6 };
+    tone(t, dur, hz(m), { ...o, det: -6 }); tone(t, dur, hz(m), { ...o, det: 6 }); if (L >= 3) tone(t, dur, hz(m + 12), { ...o, g: o.g * 0.45 });
+  }
+  for (let t = 42; t < 54; t += 2) kick(t, 0.4);
+  for (let t = 54; t < 60; t += 1) kick(t, 0.55);
+  for (const b of [54, 58]) { knock(b + 2.5, 0.2, 1, 0.6); knock(b + 2.75, 0.2, 1, 0.6); }
+  for (let i = 0; i < 8; i++) { const t = 60 + i * 0.5; kick(t, 0.6 + i * 0.05, 0.3); knock(t, 0.22 + i * 0.03, 0.7, 0.5); }
+  noise(60, 64, 'bandpass', 300, 1.2, [[60, 0], [63.92, 0.11], [64, 0]], 0.4, [[60, 300], [64, 5200]]);
+  boom(64, 1);
+
+  // 64 to 71.6: two generators, not yet in step
+  const hg = [[64, 0], [65.5, 0.11], [71.4, 0.17], [71.6, 0]];
+  for (const [f0, typ, lp, k] of [[hz(46), 'sine', 0, 1], [hz(34), 'sawtooth', 300, 0.55]]) for (const moving of [false, true]) {
+    if (71.6 <= off) continue; const o = ac.createOscillator(); o.type = typ; o.frequency.value = f0; if (moving) env(o.frequency, [[64, f0 * 1.062], [70.9, f0], [71.6, f0]]);
+    const v = ac.createGain(); env(v.gain, hg.map(([t, x]) => [t, x * k])); let n = o; if (lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; o.connect(fl); n = fl; } n.connect(v); out(v, 0.15); run(o, 64, 71.6);
+  }
+  tone(66, 5.4, hz(81), { g: 0.012, a: 4, r: 0.1, w: 0.7 });
+  for (const t of [66, 67.4, 68.6, 69.6, 70.4, 71.0]) kick(t, 0.4);
+  for (const t of [72, 73]) { knock(t, 1, 0.62, 0.9); boom(t, 0.8); }
+  noise(73.5, 77.5, 'bandpass', 500, 0.6, [[73.5, 0], [75, 0.02], [77.5, 0]], 0.3);
+
+  // 76.5 on: one back
+  knock(76.5, 0.5, 1, 0.7); bell(76.5, 74, 0.12, 2.4);
+  for (let t = 78; t < 84.4; t += 1) kick(t, 0.32);
+  boom(84.5, 0.75);
+  bell(88.4, 69, 0.2); bell(88.85, 74, 0.2);
+  bell(89.6, 78, 0.22, 2.6); bell(89.6, 62, 0.12, 2.6); bell(89.6, 81, 0.07, 2.6);
+
+  return { base, stop() { for (const s of live) { try { s.stop(); } catch (e) { /* already ended */ } } bus.disconnect(); } };
+}
+
+// ================================================================ transport
+let ac = null, master = null, score = null, playing = false, muted = false, still = 0, spoke = false, raf = 0;
+const $ = id => document.getElementById(id), bar = $('bar');
+const now = () => playing || (score && ac) ? clamp(ac.currentTime - score.base, 0, DUR) : still;
+
+function start(from) {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.25;
+    master.connect(comp); comp.connect(ac.destination);
+  }
+  master.gain.value = muted ? 0 : 0.9;
+  if (score) score.stop();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  ac.resume(); score = buildScore(ac, master, from); spoke = from > 1.9; playing = true;
+  $('start').hidden = true; $('end').hidden = true; $('pp').textContent = 'Pause'; wake();
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+function frame() {
+  const t = now(); draw(t);
+  $('seek').querySelector('b').style.width = (t / 90 * 100).toFixed(2) + '%';
+  const s = Math.min(90, Math.floor(t)); $('clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} / 1:30`;
+  if (!spoke && t >= 1.9 && playing) { spoke = true; tin(); }
+  if (t >= DUR) { playing = false; still = 0; score.stop(); score = null; $('end').hidden = false; bar.classList.add('idle'); return; }
+  if (playing) raf = requestAnimationFrame(frame);
+}
+// the notice is read aloud by the browser's own synthetic voice: in this story, that is what a machine sounds like
+function tin() {
+  if (muted || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance('Service to this area ends at noon.'); u.pitch = 0.2; u.rate = 0.82; u.volume = 0.75; u.lang = 'en-US'; speechSynthesis.speak(u); } catch (e) { /* no speech engine: the text carries it */ }
+}
+function toggle() {
+  if (!score) return start(still);
+  if (playing) { playing = false; ac.suspend(); if (window.speechSynthesis) speechSynthesis.cancel(); $('pp').textContent = 'Play'; bar.classList.remove('idle'); }
+  else { playing = true; ac.resume(); $('pp').textContent = 'Pause'; raf = requestAnimationFrame(frame); wake(); }
+}
+function setMute(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.9; if (m && window.speechSynthesis) speechSynthesis.cancel(); $('mute').textContent = m ? 'Muted' : 'Sound'; }
+function fullscreen() { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
+let idle = 0;
+function wake() { bar.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (playing) bar.classList.add('idle'); }, 2600); }
+
+$('play').onclick = () => start(still);
+$('again').onclick = () => start(0);
+$('pp').onclick = toggle;
+$('mute').onclick = () => setMute(!muted);
+$('fs').onclick = fullscreen;
+$('seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); const was = playing || !score; start(clamp((e.clientX - r.left) / r.width) * 90); if (!was) toggle(); };
+addEventListener('pointermove', wake); addEventListener('pointerdown', wake);
+cv.addEventListener('click', () => { if (score) toggle(); });
+addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'k') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); toggle(); }
+  else if (e.key === 'm' || e.key === 'M') setMute(!muted);
+  else if (e.key === 'f' || e.key === 'F') fullscreen();
+  else if (e.key === 'ArrowRight' && score) start(Math.min(89, now() + 5));
+  else if (e.key === 'ArrowLeft' && score) start(Math.max(0, now() - 5));
+});
+
+// the poster: the answering fires, or the moment asked for with ?t=
+const q = new URLSearchParams(location.search), asked = parseFloat(q.get('t'));
+resize();
+if (isFinite(asked)) { still = clamp(asked, 0, 90); draw(still); $('start').style.background = 'rgba(0,0,0,0)'; $('start').querySelector('.eyebrow').textContent = `Still at ${still} s · press play to run from here`; $('start').querySelector('h1').style.display = 'none'; $('start').querySelector('p').style.display = 'none'; $('start').querySelector('.small').style.display = 'none'; $('start').style.alignItems = 'end'; }
+else draw(83.5);
+window.__trailer = { draw, buildScore, DUR };
+</script>
+</body>
+</html>
