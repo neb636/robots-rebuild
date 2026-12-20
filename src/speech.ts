@@ -31,6 +31,8 @@ const SPEECH: Record<string, Speech> = {
   maya: { prefer: ['Karen', 'Moira', 'Tessa', 'Fiona', 'Samantha', 'Victoria', 'Microsoft Jenny', 'Microsoft Zira', 'Google UK English Female', 'Google US English'], pitch: 1.05, rate: 1.04, avoid: 'narrator' },
   // a robot: macOS has real ones, elsewhere a flat low read
   tv: { prefer: ['Zarvox', 'Trinoids', 'Ralph', 'Fred', 'Microsoft David', 'Google UK English Male'], pitch: 0.6, rate: 0.9 },
+  // The public service voice. The trailer scores its three glass notes separately.
+  solace: { prefer: ['Samantha', 'Karen', 'Victoria', 'Microsoft Zira', 'Google US English'], pitch: .91, rate: .98 },
 };
 // aloud is Theo's own voice
 const SAME: Record<string, string> = { aloud: 'theo' };

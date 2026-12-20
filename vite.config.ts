@@ -10,9 +10,12 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2000,
-    // stage.html is the character stage (src/stage.ts), shipped so previews can show it too
+    // The film pages are standalone entries. The game never loads their artwork.
     rollupOptions: {
-      input: { main: 'index.html', stage: 'stage.html' },
+      input: {
+        main: 'index.html', stage: 'stage.html',
+        story: 'story-draft/winter-train.html', trailer: 'story-draft/trailer.html',
+      },
       // the harbor district and the tunnel walk load on demand (their own chunks, from
       // src/<area>/index.ts): name each for itself
       output: { chunkFileNames: (c) => { const m = c.facadeModuleId?.match(/\/src\/(harbor|tunnel)\/index\.ts$/); return m ? `assets/${m[1]}-[hash].js` : 'assets/[name]-[hash].js'; } },
