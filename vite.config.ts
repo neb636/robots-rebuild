@@ -1,4 +1,13 @@
+import { cpSync } from 'node:fs';
 import { defineConfig } from 'vite';
+
+// story-draft/ is plain HTML for reading, plus a self-contained trailer page (no build step). The dev server serves it as it
+// is at /story-draft/; the build copies it beside the game so PR previews and the main site have it.
+const storyDraft = {
+  name: 'copy-story-draft',
+  apply: 'build' as const,
+  closeBundle() { cpSync('story-draft', 'dist/story-draft', { recursive: true }); },
+};
 
 // BASE_PATH is set by the deploy workflows:
 //   main:     /robots-rebuild/
@@ -7,6 +16,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   server: { port: 5173, host: true },
+  plugins: [storyDraft],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2000,

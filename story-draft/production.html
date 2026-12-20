@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game to film — Quiet Machines story draft</title>
+<link rel="stylesheet" href="story.css">
+</head>
+<body>
+
+<nav class="nav"><div class="nav-inner">
+  <a class="brand" href="index.html">Quiet Machines</a>
+  <div class="links">
+    <a href="index.html">Overview</a>
+    <a href="world.html">World</a>
+    <a href="characters.html">Characters</a>
+    <a href="story.html">Story</a>
+    <a href="themes.html">Themes</a>
+    <a href="production.html" aria-current="page">Game to film</a>
+  </div>
+</div></nav>
+
+<main>
+
+<header class="hero">
+  <p class="eyebrow">Game to film</p>
+  <h1>What the build becomes</h1>
+  <p class="lede">Reel 1 is almost entirely standing sets. This page covers what changes in them, what the film needs that doesn't exist yet, and the decisions that are yours to make.</p>
+  <ul class="toc">
+    <li><a href="#format">Format</a></li>
+    <li><a href="#built">The built scenes</a></li>
+    <li><a href="#audio">Audio</a></li>
+    <li><a href="#build">What to build</a></li>
+    <li><a href="#next">Next steps</a></li>
+    <li><a href="#open">Open decisions</a></li>
+  </ul>
+</header>
+
+<h2 id="format">Format</h2>
+<p>A film that plays in the browser, rendered live by the engine the game already has. The viewer watches. The camera, the cast and the cuts are scripted, the way the thirty-second Beacon Hill cinematic and the tunnel autopilot already are.</p>
+<ul>
+  <li><strong>Eight reels</strong> of eight to seventeen minutes, about 105 minutes in total. Each reel loads as its own chunk, as the harbor and the tunnel do now.</li>
+  <li><strong>A reel menu</strong> replaces New Game and Continue, with play, pause and a scrub bar. Deep links per reel and per scene carry over from the existing <code>?start=</code> and <code>?at=</code> parameters.</li>
+  <li><strong>Released a reel at a time.</strong> Reel 1 stands alone as a fifteen-minute short with a complete shape of its own.</li>
+  <li><strong>Game systems retire:</strong> the six verbs, combat, stealth rules, pickups, bonds as a mechanic, branching endings. Their ideas survive as story: Listen is Theo's ear, Camp is the campfire scenes, the knock code is the ending.</li>
+</ul>
+
+<h2 id="built">The built scenes, under the new story</h2>
+<p>Most of this is a change of meaning and of dialogue. Very little geometry has to move.</p>
+
+<div class="table"><table>
+<thead><tr><th>Built today</th><th>In the film</th><th>Work</th></tr></thead>
+<tbody>
+<tr><td>Title screen: a dead machine's hand in an ash field</td><td class="plain">The image no longer fits a world where the machines are neither dead nor fought. Suggested: the Phone Tree at dusk, phones turning in the wind.</td><td class="plain">New title scene. Open decision 7.</td></tr>
+<tr><td>Theo's apartment, Day Zero</td><td class="plain">Unchanged as a set. The TV broadcast becomes a service notice in the tin voice. Add Theo asking Solace the time, so we hear the tell in the first minute.</td><td class="plain">Rewrite the broadcast and Marcus's call. Small.</td></tr>
+<tr><td>“Two years later (Boston, 2030)” card</td><td class="plain">“Two years later.” No year.</td><td class="plain">One line.</td></tr>
+<tr><td>Acorn Lane: the Converted in the haze, a drone searchlight</td><td class="plain">The same figures are the Waiting, sweeping a clean sidewalk. Add one or two stopped city machines. The searchlight is a Relocation sweep with people walking behind it.</td><td class="plain">A sweep animation; marshal figures. No white eyes.</td></tr>
+<tr><td>Tunnel walk: knock code, stopped train, ringing phone, drowned platform, Maya</td><td class="plain">Nearly as built. The commuters are the Waiting. The phone sounds the tell and a two-year-old reminder. The platform is drowned because the pumps lost power. Maya's lines change.</td><td class="plain">Dialogue pass in <code>walk.ts</code>.</td></tr>
+<tr><td>Harbor district and cordon</td><td class="plain">The cordon is the edge of the load exclusion zone. The harbor is also the set for five of the seven flashbacks, in daylight.</td><td class="plain">Flashback staging; child and teenage versions of Theo and Marcus.</td></tr>
+<tr><td>Long Wharf escape</td><td class="plain">Pike and his marshals replace the Collection Attendant. The beat is otherwise the one already written: two knocks, one back, the flashlight, “later.”</td><td class="plain">Pike's model; the scene itself.</td></tr>
+<tr><td>Theo, Maya, Marcus</td><td class="plain">Kept as rigged. Marcus needs a Line Corps look for Reel 7. All three need an older version for Reel 8.</td><td class="plain">Costume and age variants.</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="audio">Audio</h2>
+<p>The Tin Law is good news for the audio rules in <code>AGENTS.md</code>. Machine speech in this world is <em>supposed</em> to sound synthetic, so the browser's own speech voice is the right voice for Continuity, permanently, and never needs converting.</p>
+<ul>
+  <li><strong>The tin voice:</strong> Web Speech, with pitch held flat and the rate fixed, on every machine line.</li>
+  <li><strong>The tell:</strong> two short notes from Web Audio before every machine line, in the rhythm of the knock. The film's last sound adds a third note.</li>
+  <li><strong>The hum:</strong> one low oscillator under every powered place, and its absence in the Dark and the forest. The climax is two oscillators a fraction of a hertz apart, drifting into one. Web Audio does that natively.</li>
+  <li><strong>Human voices:</strong> browser voices while a reel's script is in draft, as the repository rules require, then recorded voices once you ask for a reel to be converted. One thing to solve: in the Web audio setting, people are read by a synthetic voice too, so the tell and the flat delivery have to do the work of separating machine from human.</li>
+  <li><strong>Singing</strong> matters to the story and is the hardest thing to fake. Plan for Jerome's song in Reel 2 to be the first recorded audio.</li>
+</ul>
+
+<h2 id="build">What the film needs built</h2>
+<p>In rough order of first use. The forest is the best investment: one kit covers the anchor of the story and five of the eight reels.</p>
+
+<div class="table"><table>
+<thead><tr><th>Set or asset</th><th>Used in</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Forest kit</td><td class="plain">Reels 2, 3, 6, 7, 8 and every “elsewhere” cutaway</td><td class="plain">Canopy, understory, wandering paths, bark-and-moss shelters. Swap the tree species and the light for the Smokies, the Cascades, Białowieża, Yakushima.</td></tr>
+<tr><td>The Phone Tree</td><td class="plain">Reel 2, title screen</td><td class="plain">One dead tree and a few hundred instanced phones.</td></tr>
+<tr><td>Laurel Cove, dry and flooded</td><td class="plain">Reels 2 and 3</td><td class="plain">The harbor already has water and swimming to borrow from.</td></tr>
+<tr><td>New Memphis</td><td class="plain">Reel 4</td><td class="plain">One street, one park, one dining room, one bridge. Clean, bright, and ruled.</td></tr>
+<tr><td>The Plains</td><td class="plain">Reel 5</td><td class="plain">The cheapest set in the film: a horizon, a road, a tower, a studio interior.</td></tr>
+<tr><td>The lookout</td><td class="plain">Reel 6</td><td class="plain">One small room full of paper, and snow.</td></tr>
+<tr><td>The dam</td><td class="plain">Reel 7</td><td class="plain">Powerhouse interior and the crest. The crowd is instanced silhouettes. The answering fires are points of light on dark hills.</td></tr>
+<tr><td>Cast</td><td class="plain">From Reel 2 on</td><td class="plain">Wren, Jerome, Elias, Deja, Pike, Elise, Walter, Callahan, old Wren. Smaller parts can share a base body.</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="next">Suggested next steps</h2>
+<ol>
+  <li><strong>Agree the direction.</strong> Mark up this draft. The open decisions below are the ones that change the most downstream.</li>
+  <li><strong>Make it the story of record.</strong> Replace <code>planning/game_outline.md</code> with the approved version and revise <code>planning/prologue_script.md</code> into a Reel 1 script.</li>
+  <li><strong>Cut Reel 1 on the standing sets.</strong> A scripted camera through the apartment, Acorn Lane, the tunnel and the harbor to Long Wharf, with browser audio. This proves the film format before anything new is built.</li>
+  <li><strong>Write the Reel 2 script and build the forest kit.</strong></li>
+</ol>
+
+<h2 id="open">Open decisions</h2>
+<p>I've made a call on each of these so the draft reads as one story. They are the places where I'd most expect you to want a say.</p>
+
+<div class="table"><table>
+<thead><tr><th>#</th><th>Decision</th><th>What the draft does</th><th>The alternative</th></tr></thead>
+<tbody>
+<tr><td class="plain">1</td><td>The ending</td><td class="plain">Nobody defeats Continuity. People become something it has to plan around, and take back one dam, then one city.</td><td class="plain">A larger victory. I think it would weaken the warning, but it is the biggest tonal choice in the film.</td></tr>
+<tr><td class="plain">2</td><td>Theo's hearing</td><td class="plain">He loses most of it at the dam. It completes the swap with Marcus and makes the last knock something he feels.</td><td class="plain">He keeps it. Gentler, and the final image loses some of its weight.</td></tr>
+<tr><td class="plain">3</td><td>Marcus lives</td><td class="plain">He survives the job that killed his father, because this time he has a second.</td><td class="plain">He dies at the breaker. More tragic, closer to <em>Stand by Me</em>, and it would make the film about loss more than repair.</td></tr>
+<tr><td class="plain">4</td><td>Deja's death</td><td class="plain">Killed by a convoy that simply doesn't brake. It is the ant rule shown once, at full cost.</td><td class="plain">A different loss, or a different walker.</td></tr>
+<tr><td class="plain">5</td><td>Wren walks and narrates</td><td class="plain">A child in the party for the whole road, and an old woman telling it.</td><td class="plain">Wren leaves on the boat as in the game, and Theo narrates.</td></tr>
+<tr><td class="plain">6</td><td>Watch only</td><td class="plain">A film, with no player control.</td><td class="plain">Keep “walk the set” as an extra after each reel, using the exploration that already exists.</td></tr>
+<tr><td class="plain">7</td><td>Title image</td><td class="plain">Replace the machine's hand with the Phone Tree.</td><td class="plain">Keep the hand as a mood piece.</td></tr>
+<tr><td class="plain">8</td><td>Length</td><td class="plain">Eight reels, about 105 minutes.</td><td class="plain">A tighter cut: fold Reels 2 and 3 together and drop the Plains radio tower into Reel 6.</td></tr>
+<tr><td class="plain">9</td><td>The dog</td><td class="plain">Static the husky joins in Reel 5.</td><td class="plain">Cut him and save a rig.</td></tr>
+<tr><td class="plain">10</td><td>Names</td><td class="plain">Continuity, the Understory, the Lit, Proxies, the Tin Law, the Hands, the Long Night.</td><td class="plain">Any of them can change without touching the story.</td></tr>
+</tbody>
+</table></div>
+
+<div class="pager">
+  <a class="prev" href="themes.html"><span>Previous</span>← Themes</a>
+  <a class="next" href="index.html"><span>Back to</span>Overview →</a>
+</div>
+
+</main>
+
+<footer class="foot">Quiet Machines · film story draft 1 · for review</footer>
+</body>
+</html>

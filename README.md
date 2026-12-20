@@ -18,6 +18,13 @@ built after **New Game**, and the street is built during the fade to black.
 
 **Play it:** [Quiet Machines](https://neb636.github.io/robots-rebuild/) · [Jump to a game section](#jump-to-a-game-section)
 
+**Story draft:** the proposal to turn the game into an animated film (world, characters, the story
+in eight reels) is in `story-draft/`, plain HTML: [read it online](https://neb636.github.io/robots-rebuild/story-draft/)
+or open `story-draft/index.html`. It has a 90-second trailer, drawn on a canvas and scored with Web
+Audio: [watch the trailer](https://neb636.github.io/robots-rebuild/story-draft/trailer.html) (press
+Play; Space pauses, M mutes, F is full screen). To open a still of one moment, add the time in
+seconds, such as [the answering fires at 83 s](https://neb636.github.io/robots-rebuild/story-draft/trailer.html?t=83).
+
 ```bash
 npm install
 npm run dev        # open http://localhost:5173
