@@ -31,6 +31,17 @@ published main build; a change on a pull request is available at the preview lin
 Gameplay links skip the title screen and opening card and use **Partly Sunny** lighting. The
 apartment keeps its fixed morning light; underground, Partly Sunny enables work lights.
 
+### Animated film draft — The winter train
+
+[Read the Quiet Machines treatment](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day)
+or jump to the [characters](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#characters),
+[world and forest colonies](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#world),
+[sample scenes](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#scenes),
+[film notes](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#film) or
+[ending](https://neb636.github.io/robots-rebuild/story-draft/winter-train.html?mood=day#ending).
+This standalone proposal includes spoilers. You can also open `story-draft/winter-train.html` directly
+in a browser. The playable build below keeps its existing story.
+
 ### Main areas
 
 | Section | What to test |
